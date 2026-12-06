@@ -1,0 +1,9 @@
+{
+  "name": "bizgrowth-client-scheduler",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BizGrowth Labs - Client Work Scheduler (Vercel Serverless + Supabase)",
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
