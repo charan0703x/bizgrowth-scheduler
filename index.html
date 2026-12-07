@@ -166,7 +166,16 @@
 
       function escapeHtml(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
       function slugify(s) { return String(s || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || ('client-' + Math.floor(1000 + Math.random() * 9000)); }
-      function todayISO() { return new Date().toISOString().slice(0, 10); }
+      function todayISO() {
+        const d = new Date();
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      }
+      function isPastDate(dateStr) {
+        return Boolean(dateStr) && String(dateStr).slice(0, 10) < todayISO();
+      }
+      function getEffectiveStatus(it) {
+        return isPastDate(it.date) ? 'Completed' : (it.status || 'Scheduled');
+      }
       function formatDateNice(iso) {
         if (!iso) return '—';
         const d = new Date(iso + 'T00:00:00');
@@ -204,10 +213,17 @@
           '&location=' + encodeURIComponent(item.location || '');
       }
       function buildWhatsAppSchedule(client) {
-        const upcoming = (client.items || []).slice().sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+        const upcoming = (client.items || [])
+          .filter(it => !isPastDate(it.date))
+          .slice()
+          .sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
         const lines = ['*BizGrowth Labs – Upcoming Work Schedule*', 'Client: *' + client.name + '*', ''];
-        for (const it of upcoming.slice(0, 8)) {
-          lines.push('• *[' + typeMeta(it.type).label.toUpperCase() + ']* ' + formatDateNice(it.date) + (it.time ? ' · ' + formatTime12(it.time) : '') + ' — ' + it.title + ' (' + it.status + ')');
+        if (upcoming.length === 0) {
+          lines.push('• No upcoming tasks scheduled yet.');
+        } else {
+          for (const it of upcoming.slice(0, 10)) {
+            lines.push('• *[' + typeMeta(it.type).label.toUpperCase() + ']* ' + formatDateNice(it.date) + (it.time ? ' · ' + formatTime12(it.time) : '') + ' — ' + it.title + ' (' + getEffectiveStatus(it) + ')');
+          }
         }
         lines.push('', 'Work Schedule, Drive Videos & Captions:', DOMAIN_BASE + client.slug, '', 'Live Instagram Growth Tracker:', TRACKER_BASE + client.slug);
         return lines.join('\n');
@@ -531,7 +547,7 @@
                             <div class="flex flex-wrap items-center gap-2 mb-0.5">
                               <span class="px-2 py-0.5 rounded-full text-[11px] font-medium ${tm.badge}">${tm.label}</span>
                               <span class="text-xs font-semibold text-ink tabular-nums">${formatDateNice(it.date)}${it.time ? ' · ' + formatTime12(it.time) : ''}</span>
-                              <span class="px-2 py-0.5 rounded-full text-[10px] font-medium ${statusClass(it.status)}">${escapeHtml(it.status)}</span>
+                              <span class="px-2 py-0.5 rounded-full text-[10px] font-medium ${statusClass(getEffectiveStatus(it))}">${escapeHtml(getEffectiveStatus(it))}</span>
                               ${it.clientConfirmed ? '<span class="text-[11px] text-emerald-700 font-medium">✓ Client Confirmed</span>' : ''}
                             </div>
                             <div class="text-sm font-medium text-ink">${escapeHtml(it.title)}</div>
@@ -555,7 +571,7 @@
                   </div>
                 </div>
                 <div class="divide-y divide-[#F2EFF8]">
-                  ${masterFiltered.map(it => `<div class="py-3 flex justify-between gap-3"><div><div class="flex items-center gap-2 text-xs"><span class="px-2 py-0.5 rounded-full ${typeMeta(it.type).badge}">${typeMeta(it.type).label}</span><span class="font-semibold text-brand">${escapeHtml(it.clientName)}</span><span>${formatDateNice(it.date)}${it.time ? ' · ' + formatTime12(it.time) : ''}</span></div><div class="text-sm font-medium mt-0.5">${escapeHtml(it.title)}</div></div><span class="px-2.5 py-0.5 rounded-full text-[11px] h-fit ${statusClass(it.status)}">${escapeHtml(it.status)}</span></div>`).join('') || '<p class="py-6 text-center text-xs text-ink-muted">No scheduled items yet.</p>'}
+                  ${masterFiltered.map(it => `<div class="py-3 flex justify-between gap-3"><div><div class="flex items-center gap-2 text-xs"><span class="px-2 py-0.5 rounded-full ${typeMeta(it.type).badge}">${typeMeta(it.type).label}</span><span class="font-semibold text-brand">${escapeHtml(it.clientName)}</span><span>${formatDateNice(it.date)}${it.time ? ' · ' + formatTime12(it.time) : ''}</span></div><div class="text-sm font-medium mt-0.5">${escapeHtml(it.title)}</div></div><span class="px-2.5 py-0.5 rounded-full text-[11px] h-fit ${statusClass(getEffectiveStatus(it))}">${escapeHtml(getEffectiveStatus(it))}</span></div>`).join('') || '<p class="py-6 text-center text-xs text-ink-muted">No scheduled items yet.</p>'}
                 </div>
               </section>
             `}
@@ -599,7 +615,7 @@
                 <div class="flex flex-wrap items-center gap-2 mb-1">
                   <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${tm.badge}">${tm.label}</span>
                   <span class="text-xs font-semibold text-ink tabular-nums">${formatDateNice(it.date)}${it.time ? ' · ' + formatTime12(it.time) : ''}${it.endTime ? ' – ' + formatTime12(it.endTime) : ''}</span>
-                  <span class="px-2 py-0.5 rounded-full text-[10px] font-medium ${statusClass(it.status)}">${escapeHtml(it.status)}</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-medium ${statusClass(getEffectiveStatus(it))}">${escapeHtml(getEffectiveStatus(it))}</span>
                   ${it.platform ? `<span class="text-[11px] text-ink-muted">${escapeHtml(it.platform)}</span>` : ''}
                 </div>
                 <h3 class="text-sm sm:text-base font-semibold text-ink">${escapeHtml(it.title)}</h3>
@@ -657,9 +673,10 @@
         }
         const c = appState.activeClient;
         const sorted = (c.items || []).slice().sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
-        const nextPost = sorted.find(i => i.type === 'post');
-        const nextShoot = sorted.find(i => i.type === 'shoot');
-        const nextMeeting = sorted.find(i => i.type === 'meeting');
+        const upcomingSorted = sorted.filter(i => !isPastDate(i.date));
+        const nextPost = upcomingSorted.find(i => i.type === 'post');
+        const nextShoot = upcomingSorted.find(i => i.type === 'shoot');
+        const nextMeeting = upcomingSorted.find(i => i.type === 'meeting');
         const filtered = appState.clientTypeFilter === 'all' ? sorted : sorted.filter(i => i.type === appState.clientTypeFilter);
 
         root.innerHTML = `
