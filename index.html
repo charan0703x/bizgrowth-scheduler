@@ -173,6 +173,11 @@
       function isPastDate(dateStr) {
         return Boolean(dateStr) && String(dateStr).slice(0, 10) < todayISO();
       }
+      function isTaskCompleted(it) {
+        if (isPastDate(it.date)) return true;
+        const s = String(it.status || '').toLowerCase();
+        return s === 'completed' || s === 'posted';
+      }
       function getEffectiveStatus(it) {
         return isPastDate(it.date) ? 'Completed' : (it.status || 'Scheduled');
       }
@@ -214,7 +219,7 @@
       }
       function buildWhatsAppSchedule(client) {
         const upcoming = (client.items || [])
-          .filter(it => !isPastDate(it.date))
+          .filter(it => !isTaskCompleted(it))
           .slice()
           .sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
         const lines = ['*BizGrowth Labs – Upcoming Work Schedule*', 'Client: *' + client.name + '*', ''];
@@ -453,7 +458,13 @@
       function renderAdminDashboard(root) {
         const allItems = appState.clients.flatMap(c => (c.items || []).map(it => Object.assign({ clientName: c.name, clientId: c.id }, it)));
         const selected = appState.selectedClientId ? appState.clients.find(c => c.id === appState.selectedClientId) : null;
-        const masterFiltered = allItems.filter(x => appState.adminMasterFilter === 'all' || x.type === appState.adminMasterFilter).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+        const masterFiltered = allItems.filter(x => {
+          if (appState.adminMasterFilter === 'completed') return isTaskCompleted(x);
+          if (isTaskCompleted(x)) return false;
+          return appState.adminMasterFilter === 'all' || x.type === appState.adminMasterFilter;
+        }).sort((a, b) => appState.adminMasterFilter === 'completed'
+          ? (b.date + (b.time || '')).localeCompare(a.date + (a.time || ''))
+          : (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
 
         root.innerHTML = `
           <header class="bg-white border-b border-[#EAE5F5] sticky top-0 z-30">
@@ -567,7 +578,7 @@
                 <div class="flex flex-wrap items-center justify-between gap-3">
                   <h2 class="text-base font-semibold text-ink">Master Agency Schedule</h2>
                   <div class="inline-flex bg-brand-light p-1 rounded-xl border border-[#EAE5F5]">
-                    ${[['all','All'],['post','Posting'],['shoot','Shoots'],['meeting','Meetings']].map(([k, lbl]) => `<button type="button" data-mfilter="${k}" class="px-3 py-1 rounded-lg text-xs font-medium ${appState.adminMasterFilter===k?'bg-white text-brand shadow-sm':'text-ink-secondary'}">${lbl}</button>`).join('')}
+                    ${[['all','All'],['post','Posting'],['shoot','Shoots'],['meeting','Meetings'],['completed','Completed']].map(([k, lbl]) => `<button type="button" data-mfilter="${k}" class="px-3 py-1 rounded-lg text-xs font-medium ${appState.adminMasterFilter===k?'bg-white text-brand shadow-sm':'text-ink-secondary'}">${lbl}</button>`).join('')}
                   </div>
                 </div>
                 <div class="divide-y divide-[#F2EFF8]">
@@ -673,11 +684,14 @@
         }
         const c = appState.activeClient;
         const sorted = (c.items || []).slice().sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
-        const upcomingSorted = sorted.filter(i => !isPastDate(i.date));
-        const nextPost = upcomingSorted.find(i => i.type === 'post');
-        const nextShoot = upcomingSorted.find(i => i.type === 'shoot');
-        const nextMeeting = upcomingSorted.find(i => i.type === 'meeting');
-        const filtered = appState.clientTypeFilter === 'all' ? sorted : sorted.filter(i => i.type === appState.clientTypeFilter);
+        const pendingSorted = sorted.filter(i => !isTaskCompleted(i));
+        const completedSorted = sorted.filter(i => isTaskCompleted(i)).slice().reverse();
+        const nextPost = pendingSorted.find(i => i.type === 'post');
+        const nextShoot = pendingSorted.find(i => i.type === 'shoot');
+        const nextMeeting = pendingSorted.find(i => i.type === 'meeting');
+        const filtered = appState.clientTypeFilter === 'completed'
+          ? completedSorted
+          : (appState.clientTypeFilter === 'all' ? pendingSorted : pendingSorted.filter(i => i.type === appState.clientTypeFilter));
 
         root.innerHTML = `
           <header class="bg-white border-b border-[#EAE5F5] sticky top-0 z-30">
@@ -708,7 +722,7 @@
             </section>
 
             <div class="flex flex-wrap gap-2">
-              ${[['all','All Schedules (' + sorted.length + ')'],['post','Posting Schedule'],['shoot','Shoot Schedule'],['meeting','Meeting Schedule']].map(([k, lbl]) => `<button type="button" data-tfilter="${k}" class="px-3.5 py-1.5 rounded-full text-xs font-medium ${appState.clientTypeFilter===k?'bg-brand text-white':'bg-white border border-[#EAE5F5] text-ink-secondary'}">${lbl}</button>`).join('')}
+              ${[['all','All (' + pendingSorted.length + ')'],['post','Posting Schedule'],['shoot','Shoot Schedule'],['meeting','Meeting Schedule'],['completed','Completed (' + completedSorted.length + ')']].map(([k, lbl]) => `<button type="button" data-tfilter="${k}" class="px-3.5 py-1.5 rounded-full text-xs font-medium ${appState.clientTypeFilter===k?'bg-brand text-white':'bg-white border border-[#EAE5F5] text-ink-secondary'}">${lbl}</button>`).join('')}
             </div>
 
             ${appState.clientViewMode === 'calendar' ? renderCalendarGrid(c, filtered) : (filtered.length ? `<div>${filtered.map(it => renderClientItemCard(c, it)).join('')}</div>` : '<div class="saas-card p-10 text-center text-sm text-ink-muted">Nothing scheduled yet.</div>')}
