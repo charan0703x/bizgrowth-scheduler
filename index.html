@@ -385,6 +385,29 @@
         root.appendChild(el);
         setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 200); }, 2800);
       }
+      function downloadScriptData(dataUri, fileName) {
+        try {
+          const parts = String(dataUri || '').split(',');
+          if (parts.length < 2) { showToast('File data unavailable', 'error'); return; }
+          const mimeMatch = parts[0].match(/data:([^;]+);/);
+          const mime = mimeMatch ? mimeMatch[1] : 'application/pdf';
+          const binary = atob(parts[1]);
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+          const blob = new Blob([bytes], { type: mime });
+          const blobUrl = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = blobUrl;
+          a.download = fileName || 'shoot-script.pdf';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+        } catch (err) {
+          showToast('Download failed: ' + err.message, 'error');
+        }
+      }
+
       function copyText(text, label) {
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(text).then(() => showToast((label || 'Copied') + ' copied!')).catch(() => fallbackCopy(text, label));
@@ -850,7 +873,7 @@
                             <div class="text-xs text-ink-muted">${sc.shootDate ? 'Shoot: ' + formatDateNice(sc.shootDate) + ' · ' : ''}${escapeHtml(sc.fileName || (sc.fileUrl ? 'Drive / Docs Link' : ''))}</div>
                           </div>
                           <div class="flex items-center gap-1.5">
-                            ${sc.fileData ? `<a href="${sc.fileData}" download="${escapeHtml(sc.fileName || 'shoot-script.pdf')}" class="btn-secondary text-xs py-1 px-2.5">Download</a>` : ''}
+                            ${sc.fileData ? `<button type="button" data-dl-script="${sc.id}" class="btn-secondary text-xs py-1 px-2.5">Download</button>` : ''}
                             ${sc.fileUrl ? `<a href="${escapeHtml(sc.fileUrl)}" target="_blank" rel="noopener noreferrer" class="btn-secondary text-xs py-1 px-2.5 text-brand">Open Link ↗</a>` : ''}
                             <button type="button" data-del-script="${sc.id}" class="btn-ghost text-xs text-red-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
                           </div>
@@ -933,6 +956,10 @@
         if (selected) {
           const addScBtn = document.getElementById('adm-add-script-btn');
           if (addScBtn) addScBtn.addEventListener('click', () => openAddScriptModal(selected));
+          root.querySelectorAll('[data-dl-script]').forEach(b => b.addEventListener('click', () => {
+            const sc = (selected.scripts || []).find(x => x.id === b.getAttribute('data-dl-script'));
+            if (sc && sc.fileData) downloadScriptData(sc.fileData, sc.fileName);
+          }));
           root.querySelectorAll('[data-del-script]').forEach(b => b.addEventListener('click', () => {
             const sid = b.getAttribute('data-del-script');
             openConfirm('Remove Shoot Script', 'Delete this script from ' + selected.name + '?', 'Remove', async () => {
@@ -1157,7 +1184,7 @@
                         ${sc.notes ? `<p class="text-xs text-ink-secondary leading-relaxed">${escapeHtml(sc.notes)}</p>` : ''}
                       </div>
                       <div class="flex items-center gap-2 shrink-0">
-                        ${sc.fileData ? `<a href="${sc.fileData}" download="${escapeHtml(sc.fileName || 'shoot-script.pdf')}" class="btn-primary text-xs py-1.5 px-3"><i data-lucide="download" class="w-3.5 h-3.5"></i><span>Download PDF</span></a>` : ''}
+                        ${sc.fileData ? `<button type="button" data-cli-dl-script="${sc.id}" class="btn-primary text-xs py-1.5 px-3"><i data-lucide="download" class="w-3.5 h-3.5"></i><span>Download Script</span></button>` : ''}
                         ${sc.fileUrl ? `<a href="${escapeHtml(sc.fileUrl)}" target="_blank" rel="noopener noreferrer" class="btn-primary text-xs py-1.5 px-3"><i data-lucide="external-link" class="w-3.5 h-3.5"></i><span>Open Script</span></a>` : ''}
                       </div>
                     </div>
@@ -1204,6 +1231,10 @@
             }
           </main>`;
 
+        root.querySelectorAll('[data-cli-dl-script]').forEach(b => b.addEventListener('click', () => {
+          const sc = (c.scripts || []).find(x => x.id === b.getAttribute('data-cli-dl-script'));
+          if (sc && sc.fileData) downloadScriptData(sc.fileData, sc.fileName);
+        }));
         root.querySelectorAll('[data-vmode]').forEach(b => b.addEventListener('click', () => { appState.clientViewMode = b.getAttribute('data-vmode'); render(); }));
         root.querySelectorAll('[data-tfilter]').forEach(b => b.addEventListener('click', () => { appState.clientTypeFilter = b.getAttribute('data-tfilter'); render(); }));
         root.querySelectorAll('[data-copy-caption]').forEach(b => b.addEventListener('click', () => { const it = c.items.find(x => x.id === b.getAttribute('data-copy-caption')); if (it && it.caption) copyText(it.caption, 'Caption'); }));
