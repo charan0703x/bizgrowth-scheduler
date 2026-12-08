@@ -16,7 +16,7 @@ async function sbFetch(path, options) {
   const baseHeaders = {
     'apikey': cfg.key,
     'Content-Type': 'application/json',
-    'User-Agent': 'BizGrowthLabs-Scheduler/1.0'
+    'User-Agent': 'BizGrowthLabs-Scheduler/1.2'
   };
   if (!cfg.key.startsWith('sb_secret_') && !cfg.key.startsWith('sb_publishable_')) {
     baseHeaders['Authorization'] = 'Bearer ' + cfg.key;
@@ -58,7 +58,20 @@ function formatItem(r) {
   };
 }
 
-function formatClient(row, items) {
+function formatScript(s) {
+  return {
+    id: s.id,
+    title: s.title,
+    shootDate: s.shoot_date || '',
+    fileUrl: s.file_url || '',
+    fileName: s.file_name || '',
+    fileData: s.file_data || '',
+    notes: s.notes || '',
+    createdAt: s.created_at
+  };
+}
+
+function formatClient(row, items, scripts) {
   return {
     id: row.id,
     name: row.name,
@@ -66,8 +79,9 @@ function formatClient(row, items) {
     handle: row.handle || '',
     contactName: row.contact_name || '',
     status: row.status || 'active',
-    items: (items || []).map(formatItem)
+    items: (items || []).map(formatItem),
+    scripts: (scripts || []).map(formatScript)
   };
 }
 
-module.exports = { sbFetch, formatClient, formatItem };
+module.exports = { sbFetch, formatClient, formatItem, formatScript };

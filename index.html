@@ -559,6 +559,90 @@
         });
       }
 
+
+      function openAddScriptModal(client) {
+        openModal('Add Next Shoot Script · ' + client.name, `
+          <form id="script-form" class="space-y-4">
+            <div>
+              <label class="block text-xs font-semibold text-ink-secondary mb-1">Script Title *</label>
+              <input id="sc-title" class="saas-input" required placeholder="e.g. December Batch Shoot – 6 Reel Scripts" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-ink-secondary mb-1">Shoot Date (Optional)</label>
+              <input type="date" id="sc-date" class="saas-input" value="${todayISO()}" />
+            </div>
+            <div class="p-4 rounded-xl bg-brand-light/80 border border-brand-border space-y-3">
+              <div>
+                <label class="block text-xs font-bold text-brand mb-1">Option 1: Upload Script File (PDF / DOCX / TXT, up to 2.5 MB)</label>
+                <input type="file" id="sc-file" accept=".pdf,.doc,.docx,.txt" class="saas-input text-xs py-2" />
+              </div>
+              <div class="text-center text-[11px] font-semibold text-ink-muted">— OR —</div>
+              <div>
+                <label class="block text-xs font-bold text-brand mb-1">Option 2: Paste Google Drive / Docs Link</label>
+                <input type="url" id="sc-url" class="saas-input" placeholder="https://drive.google.com/file/d/.../view" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-ink-secondary mb-1">Prep Notes for Client (Optional)</label>
+              <textarea id="sc-notes" rows="2" class="saas-input" placeholder="e.g. Please read hooks 1–4 before shoot day..."></textarea>
+            </div>
+            <div class="flex justify-end gap-2 pt-3 border-t border-[#EFEBF7]">
+              <button type="button" data-close-modal class="btn-secondary">Cancel</button>
+              <button type="submit" class="btn-primary">Save Shoot Script</button>
+            </div>
+          </form>`);
+
+        document.getElementById('script-form').addEventListener('submit', async e => {
+          e.preventDefault();
+          const title = document.getElementById('sc-title').value.trim();
+          const shootDate = document.getElementById('sc-date').value;
+          const fileUrl = document.getElementById('sc-url').value.trim();
+          const notes = document.getElementById('sc-notes').value.trim();
+          const fileInput = document.getElementById('sc-file');
+          const file = fileInput.files && fileInput.files[0];
+
+          if (!file && !fileUrl) {
+            showToast('Upload a script file or paste a Google Drive link', 'error');
+            return;
+          }
+          if (file && file.size > 2.6 * 1024 * 1024) {
+            showToast('File is over 2.5 MB — upload to Google Drive and paste the link instead', 'error');
+            return;
+          }
+
+          let fileData = '';
+          let fileName = '';
+          if (file) {
+            fileName = file.name;
+            fileData = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(String(reader.result || ''));
+              reader.onerror = reject;
+              reader.readAsDataURL(file);
+            });
+          }
+
+          try {
+            showToast('Uploading script...');
+            await apiAdminPost({
+              action: 'add_script',
+              clientId: client.id,
+              title,
+              shootDate,
+              fileUrl,
+              fileName,
+              fileData,
+              notes
+            });
+            closeModal();
+            showToast('Shoot script added to client portal!');
+            refreshCurrentView();
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        });
+      }
+
       // ============================================================
       // RENDER ROUTER
       // ============================================================
@@ -752,8 +836,28 @@
                       <button type="button" data-add-item="post" class="btn-primary text-xs">+ Post</button>
                       <button type="button" data-add-item="shoot" class="btn-secondary text-xs text-orange-700 border-orange-200 hover:bg-orange-50">+ Shoot</button>
                       <button type="button" data-add-item="meeting" class="btn-secondary text-xs text-emerald-700 border-emerald-200 hover:bg-emerald-50">+ Meeting</button>
+                      <button type="button" id="adm-add-script-btn" class="btn-gold text-xs py-1.5 px-3"><i data-lucide="file-text" class="w-3.5 h-3.5"></i><span>+ Shoot Script</span></button>
                     </div>
                   </div>
+
+                  ${(selected.scripts && selected.scripts.length > 0) ? `
+                    <div class="mt-4 p-4 rounded-2xl bg-brand-light/70 border border-brand-border space-y-2.5">
+                      <div class="text-xs font-bold uppercase tracking-wider text-brand flex items-center gap-1.5"><i data-lucide="file-text" class="w-3.5 h-3.5"></i>Next Shoot Scripts (${selected.scripts.length})</div>
+                      ${selected.scripts.map(sc => `
+                        <div class="p-3 rounded-xl bg-white border border-[#EAE3F7] flex flex-wrap items-center justify-between gap-2">
+                          <div class="min-w-0 flex-1">
+                            <div class="text-sm font-bold text-ink truncate">${escapeHtml(sc.title)}</div>
+                            <div class="text-xs text-ink-muted">${sc.shootDate ? 'Shoot: ' + formatDateNice(sc.shootDate) + ' · ' : ''}${escapeHtml(sc.fileName || (sc.fileUrl ? 'Drive / Docs Link' : ''))}</div>
+                          </div>
+                          <div class="flex items-center gap-1.5">
+                            ${sc.fileData ? `<a href="${sc.fileData}" download="${escapeHtml(sc.fileName || 'shoot-script.pdf')}" class="btn-secondary text-xs py-1 px-2.5">Download</a>` : ''}
+                            ${sc.fileUrl ? `<a href="${escapeHtml(sc.fileUrl)}" target="_blank" rel="noopener noreferrer" class="btn-secondary text-xs py-1 px-2.5 text-brand">Open Link ↗</a>` : ''}
+                            <button type="button" data-del-script="${sc.id}" class="btn-ghost text-xs text-red-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                          </div>
+                        </div>
+                      `).join('')}
+                    </div>
+                  ` : ''}
                   <div class="divide-y divide-[#F2EFF8] mt-3">
                     ${selDisplay.map(it => {
                       const tm = typeMeta(it.type);
@@ -827,6 +931,15 @@
           });
         }));
         if (selected) {
+          const addScBtn = document.getElementById('adm-add-script-btn');
+          if (addScBtn) addScBtn.addEventListener('click', () => openAddScriptModal(selected));
+          root.querySelectorAll('[data-del-script]').forEach(b => b.addEventListener('click', () => {
+            const sid = b.getAttribute('data-del-script');
+            openConfirm('Remove Shoot Script', 'Delete this script from ' + selected.name + '?', 'Remove', async () => {
+              await apiAdminPost({ action: 'delete_script', id: sid });
+              refreshCurrentView();
+            });
+          }));
           root.querySelectorAll('[data-add-item]').forEach(b => b.addEventListener('click', () => openScheduleItemModal(selected, null, b.getAttribute('data-add-item'))));
           root.querySelectorAll('[data-edit-item]').forEach(b => b.addEventListener('click', () => { const it = selected.items.find(x => x.id === b.getAttribute('data-edit-item')); if (it) openScheduleItemModal(selected, it, it.type); }));
           root.querySelectorAll('[data-del-item]').forEach(b => b.addEventListener('click', () => {
@@ -1021,6 +1134,37 @@
           </section>
 
           <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 -mt-5 pb-12 space-y-5 relative z-20">
+            ${(c.scripts && c.scripts.length > 0) ? `
+              <section class="saas-card p-5 border-brand/30 bg-white">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+                  <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-xl bg-brand-light text-brand flex items-center justify-center"><i data-lucide="file-text" class="w-4 h-4"></i></div>
+                    <div>
+                      <h2 class="text-sm sm:text-base font-bold text-ink font-display">Next Shoot Scripts</h2>
+                      <p class="text-[11px] text-ink-muted">Review & download your approved Reel scripts before shoot day</p>
+                    </div>
+                  </div>
+                  <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-brand-light text-brand border border-brand-border">${c.scripts.length} File${c.scripts.length === 1 ? '' : 's'}</span>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  ${c.scripts.map(sc => `
+                    <div class="p-4 rounded-2xl bg-[#FAF8FE] border border-[#E6DDF9] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div class="min-w-0 flex-1">
+                        <div class="flex flex-wrap items-center gap-2 mb-0.5">
+                          <span class="text-sm font-bold text-ink truncate">${escapeHtml(sc.title)}</span>
+                          ${sc.shootDate ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold tag-shoot">${formatDateNice(sc.shootDate)}</span>` : ''}
+                        </div>
+                        ${sc.notes ? `<p class="text-xs text-ink-secondary leading-relaxed">${escapeHtml(sc.notes)}</p>` : ''}
+                      </div>
+                      <div class="flex items-center gap-2 shrink-0">
+                        ${sc.fileData ? `<a href="${sc.fileData}" download="${escapeHtml(sc.fileName || 'shoot-script.pdf')}" class="btn-primary text-xs py-1.5 px-3"><i data-lucide="download" class="w-3.5 h-3.5"></i><span>Download PDF</span></a>` : ''}
+                        ${sc.fileUrl ? `<a href="${escapeHtml(sc.fileUrl)}" target="_blank" rel="noopener noreferrer" class="btn-primary text-xs py-1.5 px-3"><i data-lucide="external-link" class="w-3.5 h-3.5"></i><span>Open Script</span></a>` : ''}
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              </section>
+            ` : ''}
             <!-- Progress + Filter Control Bar -->
             <div class="saas-card p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div class="flex flex-wrap gap-1.5">

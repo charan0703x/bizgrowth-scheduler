@@ -12,7 +12,13 @@ module.exports = async function handler(req, res) {
 
     if (req.method === 'GET') {
       const items = await sbFetch('scheduler_items?client_id=eq.' + encodeURIComponent(clientRow.id) + '&select=*&order=item_date.asc');
-      return res.status(200).json({ client: formatClient(clientRow, items) });
+      let scripts = [];
+      try {
+        scripts = await sbFetch('scheduler_scripts?client_id=eq.' + encodeURIComponent(clientRow.id) + '&select=*&order=created_at.desc');
+      } catch (e) {
+        scripts = [];
+      }
+      return res.status(200).json({ client: formatClient(clientRow, items, scripts) });
     }
 
     if (req.method === 'POST') {

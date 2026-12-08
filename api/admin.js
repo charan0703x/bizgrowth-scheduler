@@ -12,9 +12,20 @@ module.exports = async function handler(req, res) {
     if (req.method === 'GET') {
       const clients = await sbFetch('scheduler_clients?select=*&order=created_at.desc');
       const items = await sbFetch('scheduler_items?select=*&order=item_date.asc');
+      let scripts = [];
+      try {
+        scripts = await sbFetch('scheduler_scripts?select=*&order=created_at.desc');
+      } catch (e) {
+        scripts = [];
+      }
       const byClient = {};
       for (const it of items) { (byClient[it.client_id] = byClient[it.client_id] || []).push(it); }
-      return res.status(200).json({ clients: clients.map(c => formatClient(c, byClient[c.id] || [])) });
+      const scriptsByClient = {};
+      for (const sc of scripts) { (scriptsByClient[sc.client_id] = scriptsByClient[sc.client_id] || []).push(sc); }
+
+      return res.status(200).json({
+        clients: clients.map(c => formatClient(c, byClient[c.id] || [], scriptsByClient[c.id] || []))
+      });
     }
 
     if (req.method === 'POST') {
@@ -100,6 +111,27 @@ module.exports = async function handler(req, res) {
 
       if (action === 'delete_item') {
         await sbFetch('scheduler_items?id=eq.' + encodeURIComponent(body.id), { method: 'DELETE' });
+        return res.status(200).json({ ok: true });
+      }
+
+      if (action === 'add_script') {
+        await sbFetch('scheduler_scripts', {
+          method: 'POST',
+          body: {
+            client_id: body.clientId,
+            title: body.title,
+            shoot_date: body.shootDate || null,
+            file_url: (body.fileUrl || '').trim(),
+            file_name: (body.fileName || '').trim(),
+            file_data: body.fileData || '',
+            notes: (body.notes || '').trim()
+          }
+        });
+        return res.status(201).json({ ok: true });
+      }
+
+      if (action === 'delete_script') {
+        await sbFetch('scheduler_scripts?id=eq.' + encodeURIComponent(body.id), { method: 'DELETE' });
         return res.status(200).json({ ok: true });
       }
 
